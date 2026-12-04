@@ -469,7 +469,7 @@ class MessageRenderer:
                             "rendered",
                         )
         if not result and msg_type and not suppressed_tool_data:
-            append(TextContent(text=f"[Message type: {msg_type}]"), "rendered")
+            logger.debug("dropping empty rendered message (type=%s)", msg_type)
         return result
 
     def parts_to_text(

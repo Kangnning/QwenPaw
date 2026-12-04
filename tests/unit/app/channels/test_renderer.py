@@ -14,6 +14,7 @@ from __future__ import annotations
 
 # pylint: disable=protected-access,redefined-outer-name,unused-argument,use-implicit-booleaness-not-comparison,unused-import  # noqa: E501
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -189,12 +190,48 @@ class TestMessageToParts:
         assert len(refusals) == 1
         assert refusals[0].refusal == "no"
 
-    def test_empty_content_with_msg_type_returns_placeholder(self):
+    def test_empty_content_with_msg_type_emits_no_placeholder(self):
         r = MessageRenderer()
         msg = _mk_message([])
         parts = r.message_to_parts(msg)
-        assert len(parts) == 1
-        assert parts[0].text.startswith("[Message type:")
+        assert parts == []
+        assert not any(
+            "[Message type" in getattr(p, "text", "") for p in parts
+        )
+
+    def test_empty_content_fallback_logs_debug(self, caplog):
+        with caplog.at_level(
+            logging.DEBUG,
+            logger="qwenpaw.app.channels.renderer",
+        ):
+            r = MessageRenderer()
+            parts = r.message_to_parts(_mk_message([]))
+        assert parts == []
+        logged = [rec.getMessage() for rec in caplog.records]
+        assert any("dropping empty rendered message" in m for m in logged)
+        assert not any("[Message type" in m for m in logged)
+
+    def test_normal_message_rendering_unaffected(self):
+        r = MessageRenderer()
+        msg = _mk_message(
+            [
+                TextContent(text="hello"),
+                ImageContent(image_url="http://x/a.png"),
+            ],
+        )
+        parts = r.message_to_parts(msg)
+        texts = [
+            p.text
+            for p in parts
+            if getattr(p, "type", None) == ContentType.TEXT
+        ]
+        assert texts == ["hello"]
+        assert any(
+            getattr(p, "type", None) == ContentType.IMAGE for p in parts
+        )
+        assert not any(
+            "[Message type" in getattr(p, "text", "") for p in parts
+        )
 
     def test_image_content_passthrough(self):
         r = MessageRenderer()
